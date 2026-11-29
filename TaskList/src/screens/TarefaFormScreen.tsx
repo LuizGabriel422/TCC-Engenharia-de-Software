@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import { api } from '@/src/services/api';
+import { agendarNotificacaoDaTarefa } from '@/src/services/notifications';
 import type { Categoria, TarefaPayload } from '@/src/types/task';
 
 const camposIniciais: TarefaPayload = {
@@ -198,10 +199,14 @@ export default function TarefaFormScreen() {
         categoria_ids: form.categoria_ids || [],
       };
 
-      if (editando && tarefaId) {
-        await api.atualizarTarefa(tarefaId, payload);
-      } else {
-        await api.criarTarefa(payload);
+      const tarefaSalva = editando && tarefaId
+        ? await api.atualizarTarefa(tarefaId, payload)
+        : await api.criarTarefa(payload);
+
+      try {
+        await agendarNotificacaoDaTarefa(tarefaSalva);
+      } catch {
+        Alert.alert('Tarefa salva', 'Nao foi possivel agendar a notificacao desta tarefa.');
       }
 
       router.back();

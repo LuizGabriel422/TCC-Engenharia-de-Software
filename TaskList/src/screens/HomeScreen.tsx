@@ -6,7 +6,6 @@ import {
   Alert,
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 
 import { api } from '@/src/services/api';
+import { cancelarNotificacaoDaTarefa } from '@/src/services/notifications';
 import { useAuth } from '@/src/contexts/AuthContext';
 import type { Categoria, Tarefa } from '@/src/types/task';
 
@@ -86,6 +86,7 @@ export default function HomeScreen() {
         onPress: async () => {
           try {
             await api.excluirTarefa(tarefa.id);
+            await cancelarNotificacaoDaTarefa(tarefa.id);
             carregarDados();
           } catch (error) {
             Alert.alert('Erro', error instanceof Error ? error.message : 'Erro ao excluir tarefa.');
@@ -126,7 +127,7 @@ export default function HomeScreen() {
         />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoriesBar}>
+      <View style={styles.categoriesBar}>
         <Pressable
           style={[styles.categoryChip, categoriaSelecionada === null && styles.categoryChipActive]}
           onPress={() => setCategoriaSelecionada(null)}>
@@ -156,7 +157,7 @@ export default function HomeScreen() {
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
 
       {carregando ? (
         <View style={styles.centerContent}>
@@ -171,6 +172,7 @@ export default function HomeScreen() {
         </View>
       ) : (
         <FlatList
+          style={styles.taskList}
           data={tarefasFiltradas}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.listContent}
@@ -291,7 +293,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   categoriesBar: {
-    flexGrow: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginVertical: 14,
   },
   categoryChip: {
@@ -302,7 +306,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     height: 36,
     justifyContent: 'center',
-    marginRight: 8,
     paddingHorizontal: 14,
   },
   categoryChipActive: {
@@ -341,6 +344,9 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 24,
+  },
+  taskList: {
+    flex: 1,
   },
   emptyText: {
     color: '#697586',

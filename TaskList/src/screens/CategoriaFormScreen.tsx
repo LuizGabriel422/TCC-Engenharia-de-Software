@@ -1,8 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import ColorPicker, { BrightnessSlider, HueCircular, Panel1 } from 'reanimated-color-picker';
+import type { ColorFormatsObject } from 'reanimated-color-picker';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +19,6 @@ import { api } from '@/src/services/api';
 import type { CategoriaPayload } from '@/src/types/task';
 
 const coresSugeridas = ['#2563eb', '#16a34a', '#dc2626', '#ca8a04', '#7c3aed', '#0891b2'];
-
 export default function CategoriaFormScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -25,6 +28,12 @@ export default function CategoriaFormScreen() {
   const [form, setForm] = useState<CategoriaPayload>({ nome: '', cor: '#2563eb' });
   const [carregando, setCarregando] = useState(Boolean(editando));
   const [salvando, setSalvando] = useState(false);
+  const [paletaAberta, setPaletaAberta] = useState(false);
+  const [corTemporaria, setCorTemporaria] = useState(form.cor || '#2563eb');
+
+  function atualizarCorTemporaria(cor: ColorFormatsObject) {
+    setCorTemporaria(cor.hex.toUpperCase());
+  }
 
   useEffect(() => {
     async function carregarCategoria() {
@@ -115,7 +124,67 @@ export default function CategoriaFormScreen() {
             onPress={() => setForm((atual) => ({ ...atual, cor }))}
           />
         ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Abrir paleta de cores"
+          style={styles.paletteButton}
+          onPress={() => {
+            setCorTemporaria(form.cor || '#2563eb');
+            setPaletaAberta(true);
+          }}>
+          <Ionicons name="color-palette-outline" size={23} color="#344054" />
+        </Pressable>
       </View>
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={paletaAberta}
+        onRequestClose={() => setPaletaAberta(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.paletteModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Escolha uma cor</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Fechar paleta"
+                style={styles.closeButton}
+                onPress={() => setPaletaAberta(false)}>
+                <Ionicons name="close" size={22} color="#475467" />
+              </Pressable>
+            </View>
+            <ColorPicker
+              value={corTemporaria}
+              onChangeJS={atualizarCorTemporaria}
+              onCompleteJS={atualizarCorTemporaria}
+              style={styles.colorPicker}
+              thumbSize={22}
+              sliderThickness={22}
+              boundedThumb>
+              <HueCircular
+                style={styles.hueRing}
+                containerStyle={styles.hueRingContainer}
+                thumbShape="pill">
+                <Panel1 style={styles.colorPanel} />
+              </HueCircular>
+              <BrightnessSlider style={styles.brightnessSlider} />
+            </ColorPicker>
+
+            <View style={styles.colorPreviewRow}>
+              <View style={[styles.colorPreview, { backgroundColor: corTemporaria }]} />
+              <Text style={styles.colorCode}>{corTemporaria}</Text>
+              <Pressable
+                style={styles.applyColorButton}
+                onPress={() => {
+                  setForm((atual) => ({ ...atual, cor: corTemporaria }));
+                  setPaletaAberta(false);
+                }}>
+                <Text style={styles.applyColorText}>Usar cor</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Pressable
         style={[styles.saveButton, salvando && styles.buttonDisabled]}
@@ -181,6 +250,102 @@ const styles = StyleSheet.create({
   colorButtonActive: {
     borderColor: '#111827',
     borderWidth: 3,
+  },
+  paletteButton: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderColor: '#d8dee8',
+    borderRadius: 8,
+    borderWidth: 1,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  modalBackdrop: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  paletteModal: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    maxWidth: 360,
+    padding: 16,
+    width: '100%',
+  },
+  modalHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    color: '#111827',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  closeButton: {
+    alignItems: 'center',
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  colorPicker: {
+    alignItems: 'center',
+    gap: 18,
+    width: '100%',
+  },
+  hueRing: {
+    alignSelf: 'center',
+    height: 264,
+    width: 264,
+  },
+  hueRingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colorPanel: {
+    alignSelf: 'center',
+    borderRadius: 100,
+    height: '70%',
+    width: '70%',
+  },
+  brightnessSlider: {
+    alignSelf: 'center',
+    borderRadius: 12,
+    width: '100%',
+  },
+  colorPreviewRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  colorPreview: {
+    borderColor: '#d8dee8',
+    borderRadius: 8,
+    borderWidth: 1,
+    height: 34,
+    width: 34,
+  },
+  colorCode: {
+    color: '#344054',
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  applyColorButton: {
+    backgroundColor: '#2563eb',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  applyColorText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
   },
   saveButton: {
     alignItems: 'center',

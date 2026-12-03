@@ -6,6 +6,7 @@ import {
   Alert,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +16,7 @@ import {
 import { api } from '@/src/services/api';
 import { cancelarNotificacaoDaTarefa } from '@/src/services/notifications';
 import { useAuth } from '@/src/contexts/AuthContext';
-import type { Categoria, Tarefa } from '@/src/types/task';
+import type { Categoria, FiltroStatusTarefa, StatusTarefa, Tarefa } from '@/src/types/task';
 
 function formatarData(data: string) {
   const [ano, mes, dia] = data.split('-');
@@ -26,13 +27,50 @@ function formatarHora(hora: string) {
   return hora.slice(0, 5);
 }
 
+function corDeTextoSobre(cor: string | null) {
+  const hex = (cor || '#2563eb').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#fff';
+
+  const [r, g, b] = hex.match(/.{2}/g)!.map((parte) => parseInt(parte, 16));
+  const luminancia = (r * 299 + g * 587 + b * 114) / 1000;
+
+  return luminancia > 155 ? '#111827' : '#fff';
+}
+
+function obterStatusFiltro(tarefa: Tarefa): FiltroStatusTarefa {
+  if (tarefa.status === 'concluida' || tarefa.status === 'cancelada') {
+    return tarefa.status;
+  }
+
+  const [ano, mes, dia] = tarefa.data.split('-').map(Number);
+  const [hora, minuto] = tarefa.hora_termino.split(':').map(Number);
+  const prazo = new Date(ano, mes - 1, dia, hora, minuto || 0).getTime();
+
+  return prazo < Date.now() ? 'pendente' : 'aberta';
+}
+
+const opcoesStatus: { valor: FiltroStatusTarefa; rotulo: string }[] = [
+  { valor: 'aberta', rotulo: 'Em Aberto' },
+  { valor: 'pendente', rotulo: 'Pendentes' },
+  { valor: 'concluida', rotulo: 'Concluídas' },
+  { valor: 'cancelada', rotulo: 'Canceladas' },
+];
+
+const rotulosStatus: Record<FiltroStatusTarefa, string> = {
+  aberta: 'Em Aberto',
+  pendente: 'Pendente',
+  concluida: 'Concluída',
+  cancelada: 'Cancelada',
+};
+
 export default function HomeScreen() {
   const router = useRouter();
   const { logout, user } = useAuth();
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [busca, setBusca] = useState('');
-  const [categoriaSelecionada, setCategoriaSelecionada] = useState<number | null>(null);
+  const [categoriasSelecionadas, setCategoriasSelecionadas] = useState<number[]>([]);
+  const [statusSelecionados, setStatusSelecionados] = useState<FiltroStatusTarefa[]>(['aberta', 'pendente']);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
 
@@ -63,19 +101,61 @@ export default function HomeScreen() {
   const tarefasFiltradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
 
-    return tarefas.filter((tarefa) => {
+      return tarefas.filter((tarefa) => {
       const bateBusca =
         !termo ||
         tarefa.nome.toLowerCase().includes(termo) ||
         (tarefa.descricao || '').toLowerCase().includes(termo);
 
       const bateCategoria =
-        !categoriaSelecionada ||
-        tarefa.categorias.some((categoria) => categoria.id === categoriaSelecionada);
+        categoriasSelecionadas.length === 0 ||
+        tarefa.categorias.some((categoria) => categoriasSelecionadas.includes(categoria.id));
+      const bateStatus = statusSelecionados.includes(obterStatusFiltro(tarefa));
 
-      return bateBusca && bateCategoria;
+      return bateBusca && bateCategoria && bateStatus;
+    }).sort((a, b) => {
+      const inicioA = `${a.data}T${a.hora_inicio}`;
+      const inicioB = `${b.data}T${b.hora_inicio}`;
+      return inicioA.localeCompare(inicioB);
     });
-  }, [busca, categoriaSelecionada, tarefas]);
+  }, [busca, categoriasSelecionadas, statusSelecionados, tarefas]);
+
+  function alternarCategoria(id: number) {
+    setCategoriasSelecionadas((selecionadas) =>
+      selecionadas.includes(id)
+        ? selecionadas.filter((categoriaId) => categoriaId !== id)
+        : [...selecionadas, id]
+    );
+  }
+
+  function alternarStatus(status: FiltroStatusTarefa) {
+    setStatusSelecionados((selecionados) =>
+      selecionados.includes(status)
+        ? selecionados.filter((item) => item !== status)
+        : [...selecionados, status]
+    );
+  }
+
+  function confirmarAlteracaoStatus(tarefa: Tarefa, status: Extract<StatusTarefa, 'concluida' | 'cancelada'>) {
+    const rotulo = status === 'concluida' ? 'concluir' : 'cancelar';
+
+    Alert.alert(`${rotulo.charAt(0).toUpperCase()}${rotulo.slice(1)} tarefa`, `Deseja ${rotulo} "${tarefa.nome}"?`, [
+      { text: 'Voltar', style: 'cancel' },
+      {
+        text: rotulo.charAt(0).toUpperCase() + rotulo.slice(1),
+        style: status === 'cancelada' ? 'destructive' : 'default',
+        onPress: async () => {
+          try {
+            const atualizada = await api.atualizarTarefa(tarefa.id, { status });
+            await cancelarNotificacaoDaTarefa(tarefa.id);
+            setTarefas((atuais) => atuais.map((item) => item.id === tarefa.id ? atualizada : item));
+          } catch (error) {
+            Alert.alert('Erro', error instanceof Error ? error.message : 'Nao foi possivel alterar o status.');
+          }
+        },
+      },
+    ]);
+  }
 
   function confirmarExclusao(tarefa: Tarefa) {
     Alert.alert('Excluir tarefa', `Deseja excluir "${tarefa.nome}"?`, [
@@ -127,15 +207,16 @@ export default function HomeScreen() {
         />
       </View>
 
-      <View style={styles.categoriesBar}>
+      <Text style={[styles.filterLabel, styles.categoryFilterLabel]}>Categorias</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.categoriesScroll}
+        contentContainerStyle={styles.categoriesBar}>
         <Pressable
-          style={[styles.categoryChip, categoriaSelecionada === null && styles.categoryChipActive]}
-          onPress={() => setCategoriaSelecionada(null)}>
-          <Text
-            style={[
-              styles.categoryChipText,
-              categoriaSelecionada === null && styles.categoryChipTextActive,
-            ]}>
+          style={[styles.categoryChip, categoriasSelecionadas.length === 0 && styles.categoryChipActive]}
+          onPress={() => setCategoriasSelecionadas([])}>
+          <Text style={[styles.categoryChipText, categoriasSelecionadas.length === 0 && styles.categoryChipTextActive]}>
             Todas
           </Text>
         </Pressable>
@@ -145,18 +226,41 @@ export default function HomeScreen() {
             key={categoria.id}
             style={[
               styles.categoryChip,
-              categoriaSelecionada === categoria.id && styles.categoryChipActive,
+              categoriasSelecionadas.includes(categoria.id) && {
+                backgroundColor: categoria.cor || '#2563eb',
+                borderColor: categoria.cor || '#2563eb',
+              },
             ]}
-            onPress={() => setCategoriaSelecionada(categoria.id)}>
+            onPress={() => alternarCategoria(categoria.id)}>
             <Text
               style={[
                 styles.categoryChipText,
-                categoriaSelecionada === categoria.id && styles.categoryChipTextActive,
+                categoriasSelecionadas.includes(categoria.id) && {
+                  color: corDeTextoSobre(categoria.cor),
+                },
               ]}>
               {categoria.nome}
             </Text>
           </Pressable>
         ))}
+      </ScrollView>
+
+      <Text style={styles.filterLabel}>Status</Text>
+      <View style={styles.statusFilters}>
+        {opcoesStatus.map((opcao) => {
+          const selecionado = statusSelecionados.includes(opcao.valor);
+
+          return (
+            <Pressable
+              key={opcao.valor}
+              style={[styles.statusChip, selecionado && styles.statusChipActive]}
+              onPress={() => alternarStatus(opcao.valor)}>
+              <Text style={[styles.statusChipText, selecionado && styles.statusChipTextActive]}>
+                {opcao.rotulo}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {carregando ? (
@@ -178,7 +282,12 @@ export default function HomeScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={<Text style={styles.emptyText}>Nenhuma tarefa cadastrada.</Text>}
           renderItem={({ item }) => (
-            <View style={styles.taskCard}>
+            <View
+              style={[
+                styles.taskCard,
+                item.status === 'concluida' && styles.completedTaskCard,
+                item.status === 'cancelada' && styles.cancelledTaskCard,
+              ]}>
               <View style={styles.taskHeader}>
                 <View style={styles.taskInfo}>
                   <Text style={styles.taskTitle}>{item.nome}</Text>
@@ -205,6 +314,27 @@ export default function HomeScreen() {
                   {formatarHora(item.hora_inicio)} - {formatarHora(item.hora_termino)}
                 </Text>
               </View>
+
+              <View style={[styles.statusBadge, styles[`status_${obterStatusFiltro(item)}`]]}>
+                <Text style={styles.statusBadgeText}>{rotulosStatus[obterStatusFiltro(item)]}</Text>
+              </View>
+
+              {item.status === 'aberta' && (
+                <View style={styles.taskStatusActions}>
+                  <Pressable
+                    style={[styles.taskStatusButton, styles.completeButton]}
+                    onPress={() => confirmarAlteracaoStatus(item, 'concluida')}>
+                    <Ionicons name="checkmark-circle-outline" size={17} color="#15803d" />
+                    <Text style={[styles.taskStatusButtonText, styles.completeButtonText]}>Concluir</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.taskStatusButton, styles.cancelButton]}
+                    onPress={() => confirmarAlteracaoStatus(item, 'cancelada')}>
+                    <Ionicons name="close-circle-outline" size={17} color="#b42318" />
+                    <Text style={[styles.taskStatusButtonText, styles.cancelButtonText]}>Cancelar</Text>
+                  </Pressable>
+                </View>
+              )}
 
               <View style={styles.tagRow}>
                 {item.categorias.length > 0 ? (
@@ -294,9 +424,13 @@ const styles = StyleSheet.create({
   },
   categoriesBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
-    marginVertical: 14,
+    paddingRight: 4,
+  },
+  categoriesScroll: {
+    flexGrow: 0,
+    marginTop: 2,
+    marginBottom: 12,
   },
   categoryChip: {
     alignItems: 'center',
@@ -318,6 +452,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   categoryChipTextActive: {
+    color: '#fff',
+  },
+  filterLabel: {
+    color: '#475467',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: -4,
+    marginBottom: 6,
+  },
+  categoryFilterLabel: {
+    marginTop: 14,
+  },
+  statusFilters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  statusChip: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderColor: '#d8dee8',
+    borderRadius: 8,
+    borderWidth: 1,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+  },
+  statusChipActive: {
+    backgroundColor: '#344054',
+    borderColor: '#344054',
+  },
+  statusChipText: {
+    color: '#475467',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statusChipTextActive: {
     color: '#fff',
   },
   centerContent: {
@@ -361,6 +533,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 12,
     padding: 14,
+  },
+  completedTaskCard: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#86efac',
+  },
+  cancelledTaskCard: {
+    backgroundColor: '#fff1f2',
+    borderColor: '#fda4af',
   },
   taskHeader: {
     flexDirection: 'row',
@@ -431,5 +611,51 @@ const styles = StyleSheet.create({
   noCategoryText: {
     color: '#697586',
     fontSize: 13,
+  },
+  statusBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    marginTop: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  statusBadgeText: {
+    color: '#344054',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  status_aberta: { backgroundColor: '#dbeafe' },
+  status_pendente: { backgroundColor: '#fef3c7' },
+  status_concluida: { backgroundColor: '#dcfce7' },
+  status_cancelada: { backgroundColor: '#fee2e2' },
+  taskStatusActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  taskStatusButton: {
+    alignItems: 'center',
+    borderRadius: 8,
+    flexDirection: 'row',
+    gap: 6,
+    minHeight: 34,
+    paddingHorizontal: 10,
+  },
+  completeButton: {
+    backgroundColor: '#dcfce7',
+  },
+  cancelButton: {
+    backgroundColor: '#fee2e2',
+  },
+  taskStatusButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  completeButtonText: {
+    color: '#166534',
+  },
+  cancelButtonText: {
+    color: '#b42318',
   },
 });

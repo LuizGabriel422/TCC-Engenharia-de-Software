@@ -15,6 +15,7 @@ class Tarefa extends Model
         'data',
         'hora_inicio',
         'hora_termino',
+        'status',
     ];
 
     public function categorias()

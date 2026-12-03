@@ -4,7 +4,8 @@ import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -17,6 +18,7 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const router = useRouter();
   const colorScheme = useColorScheme();
+  const [mostrarAbertura, setMostrarAbertura] = useState(true);
   const [loaded] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
@@ -24,6 +26,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (loaded) {
       SplashScreen.hideAsync();
+      const timeout = setTimeout(() => setMostrarAbertura(false), 900);
+
+      return () => clearTimeout(timeout);
     }
   }, [loaded]);
 
@@ -45,6 +50,14 @@ export default function RootLayout() {
     return null;
   }
 
+  if (mostrarAbertura) {
+    return (
+      <View style={styles.brandSplash}>
+        <Text style={styles.brandName}>TaskList</Text>
+      </View>
+    );
+  }
+
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
@@ -64,3 +77,17 @@ export default function RootLayout() {
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  brandSplash: {
+    alignItems: 'center',
+    backgroundColor: '#2563eb',
+    flex: 1,
+    justifyContent: 'center',
+  },
+  brandName: {
+    color: '#fff',
+    fontSize: 36,
+    fontWeight: '800',
+  },
+});

@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { AuthResponse, LoginPayload, RegisterPayload, ResetPasswordPayload } from '@/src/types/auth';
-import type { Categoria, CategoriaPayload, Tarefa, TarefaPayload } from '@/src/types/task';
+import type { Categoria, CategoriaPayload, Tarefa, TarefaPayload, TarefaUpdatePayload } from '@/src/types/task';
 
 const API_BASE_URL =
   Platform.OS === 'android'
@@ -66,7 +66,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  atualizarTarefa: (id: number, payload: TarefaPayload) =>
+  atualizarTarefa: (id: number, payload: TarefaUpdatePayload) =>
     request<Tarefa>(`/tarefas/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),

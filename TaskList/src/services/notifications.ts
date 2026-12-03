@@ -37,6 +37,10 @@ async function cancelarNotificacoesDaTarefa(tarefaId: number) {
 export async function agendarNotificacaoDaTarefa(tarefa: Tarefa) {
   await cancelarNotificacoesDaTarefa(tarefa.id);
 
+  if (tarefa.status !== 'aberta') {
+    return;
+  }
+
   const [ano, mes, dia] = tarefa.data.split('-').map(Number);
   const [hora, minuto] = tarefa.hora_inicio.split(':').map(Number);
   const dataHora = new Date(ano, mes - 1, dia, hora, minuto, 0, 0);

@@ -75,6 +75,7 @@ class TarefaController extends Controller
             'data' => 'sometimes|required|date',
             'hora_inicio' => 'sometimes|required|date_format:H:i',
             'hora_termino' => 'sometimes|required|date_format:H:i',
+            'status' => 'sometimes|required|in:aberta,concluida,cancelada',
             'categoria_ids' => 'nullable|array',
             'categoria_ids.*' => 'integer|exists:categorias,id',
         ]);
@@ -85,6 +86,7 @@ class TarefaController extends Controller
             'data',
             'hora_inicio',
             'hora_termino',
+            'status',
         ]), function ($valor) {
             return !is_null($valor);
         });

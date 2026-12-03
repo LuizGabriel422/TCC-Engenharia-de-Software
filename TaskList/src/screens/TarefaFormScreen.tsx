@@ -15,7 +15,7 @@ import {
 
 import { api } from '@/src/services/api';
 import { agendarNotificacaoDaTarefa } from '@/src/services/notifications';
-import type { Categoria, TarefaPayload } from '@/src/types/task';
+import type { Categoria, StatusTarefa, TarefaPayload } from '@/src/types/task';
 
 const camposIniciais: TarefaPayload = {
   nome: '',
@@ -102,6 +102,7 @@ export default function TarefaFormScreen() {
   const [carregando, setCarregando] = useState(Boolean(editando));
   const [salvando, setSalvando] = useState(false);
   const [pickerAberto, setPickerAberto] = useState<PickerAberto>(null);
+  const [status, setStatus] = useState<StatusTarefa>('aberta');
 
   useEffect(() => {
     async function carregarTela() {
@@ -120,6 +121,7 @@ export default function TarefaFormScreen() {
             hora_termino: tarefa.hora_termino.slice(0, 5),
             categoria_ids: tarefa.categorias.map((categoria) => categoria.id),
           });
+          setStatus(tarefa.status || 'aberta');
         }
       } catch (error) {
         Alert.alert('Erro', error instanceof Error ? error.message : 'Erro ao carregar tarefa.');
@@ -197,6 +199,7 @@ export default function TarefaFormScreen() {
         hora_inicio: form.hora_inicio.trim(),
         hora_termino: form.hora_termino.trim(),
         categoria_ids: form.categoria_ids || [],
+        ...(editando ? { status } : {}),
       };
 
       const tarefaSalva = editando && tarefaId
@@ -300,6 +303,28 @@ export default function TarefaFormScreen() {
           </View>
         </View>
       </View>
+
+      {editando && (
+        <>
+          <Text style={styles.label}>Status</Text>
+          <View style={styles.statusList}>
+            {([
+              ['aberta', 'Em Aberto'],
+              ['concluida', 'Concluída'],
+              ['cancelada', 'Cancelada'],
+            ] as [StatusTarefa, string][]).map(([valor, rotulo]) => (
+              <Pressable
+                key={valor}
+                style={[styles.statusOption, status === valor && styles.statusOptionActive]}
+                onPress={() => setStatus(valor)}>
+                <Text style={[styles.statusOptionText, status === valor && styles.statusOptionTextActive]}>
+                  {rotulo}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
 
       <Text style={styles.label}>Categorias</Text>
       <View style={styles.categoryList}>
@@ -422,6 +447,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  statusList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  statusOption: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderColor: '#d8dee8',
+    borderRadius: 8,
+    borderWidth: 1,
+    minHeight: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  statusOptionActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+  },
+  statusOptionText: {
+    color: '#344054',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  statusOptionTextActive: {
+    color: '#fff',
   },
   categoryItem: {
     alignItems: 'center',
